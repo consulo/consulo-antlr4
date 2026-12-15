@@ -1,5 +1,11 @@
 package org.antlr.intellij.plugin.structview;
 
+import consulo.annotation.access.RequiredReadAction;
+import consulo.util.concurrent.coroutine.Coroutine;
+import consulo.navigation.NavigationResult;
+import consulo.navigation.NavigationRequest;
+import consulo.navigation.NavigateOptions;
+import consulo.navigation.Navigatable;
 import consulo.language.impl.psi.ASTWrapperPsiElement;
 import consulo.fileEditor.structureView.StructureViewTreeElement;
 import consulo.fileEditor.structureView.tree.SortableTreeElement;
@@ -32,22 +38,14 @@ public class ANTLRv4StructureViewElement implements StructureViewTreeElement, So
 	}
 
 	@Override
-	public void navigate(boolean requestFocus) {
-		if (element instanceof NavigationItem) {
-			((NavigationItem) element).navigate(requestFocus);
-		}
+	public Coroutine<NavigationRequest, NavigationResult> navigateAsync() {
+		return element instanceof NavigationItem navItem ? navItem.navigateAsync() : Navigatable.noNavigation();
 	}
 
 	@Override
-	public boolean canNavigate() {
-		return element instanceof NavigationItem &&
-			   ((NavigationItem)element).canNavigate();
-	}
-
-	@Override
-	public boolean canNavigateToSource() {
-		return element instanceof NavigationItem &&
-			   ((NavigationItem)element).canNavigateToSource();
+	@RequiredReadAction
+	public NavigateOptions calcNavigateOptions() {
+		return element instanceof NavigationItem navItem ? navItem.calcNavigateOptions() : NavigateOptions.NONE;
 	}
 
 	@Override
