@@ -67,12 +67,9 @@ class PreviewEditorMouseListener implements EditorMouseListener, EditorMouseMoti
 			return;
 		}
 
-		final AmbiguityInfo ambigInfo =
-			(AmbiguityInfo)MyActionUtils.getHighlighterWithDecisionEventType(highlightersAtOffset,
-																			 AmbiguityInfo.class);
+		final AmbiguityInfo ambigInfo = MyActionUtils.getHighlighterWithDecisionEventType(highlightersAtOffset, AmbiguityInfo.class);
 		final LookaheadEventInfo lookaheadInfo =
-			(LookaheadEventInfo)MyActionUtils.getHighlighterWithDecisionEventType(highlightersAtOffset,
-																				  LookaheadEventInfo.class);
+			MyActionUtils.getHighlighterWithDecisionEventType(highlightersAtOffset, LookaheadEventInfo.class);
 		if ( ambigInfo!=null ) {
 			JBPopup popup = ShowAmbigTreesDialog.createAmbigTreesPopup(previewState, ambigInfo);
 			EditorPopupHelper.getInstance().showPopupInBestPositionFor(editor, popup);

@@ -1,5 +1,7 @@
 package org.antlr.intellij.plugin.psi;
 
+import consulo.annotation.access.RequiredReadAction;
+import consulo.annotation.access.RequiredWriteAction;
 import consulo.application.Result;
 import consulo.language.ast.ASTNode;
 import consulo.language.ast.IElementType;
@@ -12,6 +14,7 @@ import consulo.language.psi.util.PsiElementFilter;
 import consulo.language.psi.util.PsiTreeUtil;
 import consulo.language.version.LanguageVersionUtil;
 import consulo.project.Project;
+import consulo.ui.annotation.RequiredUIAccess;
 import consulo.util.collection.JBIterator;
 import org.antlr.intellij.plugin.ANTLRv4FileRoot;
 import org.antlr.intellij.plugin.ANTLRv4Language;
@@ -23,10 +26,10 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import java.util.function.Predicate;
 
 @SuppressWarnings("SimplifiableIfStatement")
 public class MyPsiUtils {
-
     @Nullable
     public static PsiElement findFirstChildOfType(final PsiElement parent, IElementType type){
         return findFirstChildOfType(parent, TokenSet.create(type));
@@ -59,17 +62,17 @@ public class MyPsiUtils {
 		return () -> JBIterator.from(new DepthFirstPsiIterator(parent)).filter(includeElementTypes(types));
     }
 
-    static consulo.util.lang.function.Condition<PsiElement> includeElementTypes(final TokenSet tokenSet){
-        return new consulo.util.lang.function.Condition<PsiElement>() {
-
-            @Override
-            public boolean value(@Nullable PsiElement input) {
-                if(input==null) return false;
-                ASTNode node = input.getNode();
-                if(node==null)return false;
-                return tokenSet.contains(node.getElementType());
-            }
-        };
+    static Predicate<PsiElement> includeElementTypes(final TokenSet tokenSet){
+		return input -> {
+			if (input == null) {
+				return false;
+			}
+			ASTNode node = input.getNode();
+			if (node == null) {
+				return false;
+			}
+			return tokenSet.contains(node.getElementType());
+		};
     }
 
     static class DepthFirstPsiIterator extends AbstractIterator<PsiElement> {
@@ -113,28 +116,28 @@ public class MyPsiUtils {
         }
     }
 
+	@RequiredReadAction
 	public static PsiElement findRuleSpecNodeAbove(GrammarElementRefNode element, final String ruleName) {
 		RulesNode rules = PsiTreeUtil.getContextOfType(element, RulesNode.class);
 		return findRuleSpecNode(ruleName, rules);
 	}
 
+	@RequiredReadAction
 	public static PsiElement findRuleSpecNode(final String ruleName, RulesNode rules) {
-		PsiElementFilter defnode = new PsiElementFilter() {
-			@Override
-			public boolean isAccepted(PsiElement element) {
-				PsiElement nameNode = element.getFirstChild();
-				if ( nameNode==null ) return false;
-				return (element instanceof ParserRuleSpecNode || element instanceof LexerRuleSpecNode) &&
-					   nameNode.getText().equals(ruleName);
-			}
+    	@RequiredReadAction
+		PsiElementFilter defnode = element -> {
+			PsiElement nameNode = element.getFirstChild();
+			if ( nameNode==null ) return false;
+			return (element instanceof ParserRuleSpecNode || element instanceof LexerRuleSpecNode) &&
+				   nameNode.getText().equals(ruleName);
 		};
 		PsiElement[] ruleSpec = PsiTreeUtil.collectElements(rules, defnode);
 		if ( ruleSpec.length>0 ) return ruleSpec[0];
 		return null;
 	}
 
-	public static PsiElement createLeafFromText(Project project, PsiElement context,
-												String text, IElementType type)
+	@RequiredReadAction
+	public static PsiElement createLeafFromText(Project project, PsiElement context, String text, IElementType type)
 	{
 		PsiFileFactory factory = PsiFileFactory.getInstance(project);
 		PsiFile file = factory.createFileFromText("parse.g4", LanguageVersionUtil.findDefaultVersion(ANTLRv4Language.INSTANCE), text, false, true, true);
@@ -142,10 +145,12 @@ public class MyPsiUtils {
 		return file.getNode().findChildByType(type).getPsi();
 	}
 
+	@RequiredUIAccess
 	public static void replacePsiFileFromText(final Project project, final PsiFile psiFile, String text) {
 		final PsiFile newPsiFile = createFile(project, text);
 		WriteCommandAction setTextAction = new WriteCommandAction(project) {
 			@Override
+			@RequiredWriteAction
 			protected void run(final Result result) throws Throwable {
 				psiFile.deleteChildRange(psiFile.getFirstChild(), psiFile.getLastChild());
 				psiFile.addRange(newPsiFile.getFirstChild(), newPsiFile.getLastChild());
@@ -160,44 +165,46 @@ public class MyPsiUtils {
 		return factory.createFileFromText(fileName, ANTLRv4Language.INSTANCE, text, false, false);
 	}
 
+	@RequiredReadAction
 	public static PsiElement[] collectAtActions(PsiElement root, final String tokenText) {
-		return PsiTreeUtil.collectElements(root, new PsiElementFilter() {
-			@Override
-			public boolean isAccepted(PsiElement element) {
+		return PsiTreeUtil.collectElements(
+			root,
+			element -> {
 				PsiElement p = element.getContext();
-				if (p != null) p = p.getContext();
-				return p instanceof AtAction &&
-					element instanceof ParserRuleRefNode &&
-					element.getText().equals(tokenText);
+				if (p != null) {
+					p = p.getContext();
+				}
+				return p instanceof AtAction
+					&& element instanceof ParserRuleRefNode
+					&& element.getText().equals(tokenText);
 			}
-		});
+		);
 	}
 
-	/** Search all internal and leaf nodes looking for token or internal node
+	/**
+	 * Search all internal and leaf nodes looking for token or internal node
 	 *  with specific text.
 	 *  This saves having to create lots of java classes just to identify psi nodes.
 	 */
+	@RequiredReadAction
 	public static PsiElement[] collectNodesWithName(PsiElement root, final String tokenText) {
-		return PsiTreeUtil.collectElements(root, new PsiElementFilter() {
-			@Override
-			public boolean isAccepted(PsiElement element) {
+		return PsiTreeUtil.collectElements(
+			root,
+			element -> {
 				String tokenTypeName = element.getNode().getElementType().toString();
 				return tokenTypeName.equals(tokenText);
 			}
-		});
+		);
 	}
 
+	@RequiredReadAction
 	public static PsiElement[] collectNodesWithText(PsiElement root, final String text) {
-		return PsiTreeUtil.collectElements(root, new PsiElementFilter() {
-			@Override
-			public boolean isAccepted(PsiElement element) {
-				return element.getText().equals(text);
-			}
-		});
+		return PsiTreeUtil.collectElements(root, element -> element.getText().equals(text));
 	}
 
+	@RequiredReadAction
 	public static PsiElement[] collectChildrenOfType(PsiElement root, final IElementType tokenType) {
-		List<PsiElement> elems = new ArrayList<PsiElement>();
+		List<PsiElement> elems = new ArrayList<>();
 		for (PsiElement child : root.getChildren()) {
 			if ( child.getNode().getElementType() == tokenType ) {
 				elems.add(child);
@@ -206,8 +213,8 @@ public class MyPsiUtils {
 		return elems.toArray(new PsiElement[elems.size()]);
 	}
 
+	@RequiredReadAction
 	public static PsiElement findChildOfType(PsiElement root, final IElementType tokenType) {
-		List<PsiElement> elems = new ArrayList<PsiElement>();
 		for (PsiElement child : root.getChildren()) {
 			if ( child.getNode().getElementType() == tokenType ) {
 				return child;
@@ -216,10 +223,11 @@ public class MyPsiUtils {
 		return null;
 	}
 
+	@RequiredReadAction
 	public static PsiElement[] collectChildrenWithText(PsiElement root, final String text) {
-		List<PsiElement> elems = new ArrayList<PsiElement>();
+		List<PsiElement> elems = new ArrayList<>();
 		for (PsiElement child : root.getChildren()) {
-			if ( child.getText().equals(text) ) {
+			if (child.getText().equals(text)) {
 				elems.add(child);
 			}
 		}
@@ -227,6 +235,7 @@ public class MyPsiUtils {
 	}
 
 	// Look for stuff like: options { tokenVocab=ANTLRv4Lexer; superClass=Foo; }
+	@RequiredReadAction
 	public static String findTokenVocabIfAny(ANTLRv4FileRoot file) {
 		String vocabName = null;
 		PsiElement[] options = collectNodesWithName(file, "option");
@@ -252,6 +261,7 @@ public class MyPsiUtils {
 	//		return p;
 	//	}
 
+	@RequiredReadAction
 	public static PsiElement findElement(PsiElement startNode, int offset) {
 		PsiElement p = startNode;
 		if ( p==null ) return null;
